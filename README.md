@@ -1,7 +1,7 @@
-# Numworks Sample C App
+# numfetch
 
-Sample app (in C) for Numworks calculators.
+An absolutely MANDATORY application to have on your calculator...
+
+A fastfetch-like overview of your calculator.
 
 Run `make [PLATFORM=device] run` to execute the program.
-
-You need to create `<root>/simulator` that points to the epsilon executable (example: `./epsilon_arch.bin` for Arch Linux, the Fedora executable or compile https://github.com/numworks/epsilon yourself).

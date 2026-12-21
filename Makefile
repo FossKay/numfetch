@@ -7,6 +7,7 @@ EXTERNAL_DATA = src/data.rle
 
 SOURCES = $(addprefix src/,\
   main.c \
+	storage.c \
 )
 
 # Configuration
@@ -43,8 +44,8 @@ LDFLAGS = $(shell $(NWLINK) eadk-ldflags-$(PLATFORM))
 
 ifeq ($(PLATFORM),device)
   CFLAGS += -Os # -Ofast
-  LDFLAGS += --specs=nano.specs
-  # LDFLAGS += --specs=nosys.specs # Alternatively, use full-fledged newlib
+  # LDFLAGS += --specs=nano.specs
+  LDFLAGS += --specs=nosys.specs # Using full-flegded newlib for advanced sprintf
 else
   CFLAGS += -O0 -g
   LDFLAGS += $(LD_DYNAMIC_LOOKUP_FLAG)
