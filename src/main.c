@@ -16,6 +16,8 @@
 #define BLUE 0x75b5
 #define WHITE 0xd6ba
 
+size_t line;
+
 const char eadk_app_name[]
 #if PLATFORM_DEVICE
     __attribute__((section(".rodata.eadk_app_name")))
@@ -34,18 +36,43 @@ eadk_point_t char_xy(size_t x, size_t y) {
   return (eadk_point_t){x * 10, y * 18};
 }
 
+void clear_line() {
+  eadk_display_push_rect_uniform((eadk_rect_t){0, 18*line, WIDTH, 18}, (eadk_color_t)BG);
+}
+
+void draw_content(char *title, size_t title_length, char *buffer) {
+  eadk_display_draw_string(title,  char_xy(0,            line), 1, BLUE,  BG);
+  eadk_display_draw_string(buffer, char_xy(title_length, line), 1, WHITE, BG);
+  line++;
+}
+
 void draw_uptime() {
   // unsigned long long time_val = (unsigned long long)(eadk_timing_millis());
   uint64_t time_val = eadk_timing_millis();
 
+#define SEC 1000
+#define MIN 60000
+#define HOUR 3600000
+#define DAY 86400000
+
   char buffer[BUFFER];
   // sprintf(buffer, "%llums", time_val);
-  sprintf(buffer, "%" PRIu64 "ms", time_val);
+  if(time_val < SEC) {
+    sprintf(buffer, "%" PRIu64 "ms", time_val);
+  } else if(time_val < MIN) {
+    sprintf(buffer, "%" PRIu64 "s", time_val/SEC);
+  } else if(time_val < HOUR) {
+    sprintf(buffer, "%" PRIu64 "min %" PRIu64 "s",
+        time_val/MIN, (time_val/SEC)%60);
+  } else if(time_val < DAY) {
+    sprintf(buffer, "%" PRIu64 "h %" PRIu64 "min %" PRIu64 "s",
+        time_val/HOUR, (time_val/MIN)%60, (time_val/SEC)%60);
+  } else {
+    sprintf(buffer, "%" PRIu64 "d %" PRIu64 "h %" PRIu64 "min",
+        time_val/DAY, (time_val/HOUR)%24, (time_val/MIN)%60);
+  }
 
-  // shows uptime in ms
-  char uptime[] = "Uptime: ";
-  eadk_display_draw_string(uptime, char_xy(0,                0), 1, BLUE,  BG);
-  eadk_display_draw_string(buffer, char_xy(sizeof(uptime)-1, 0), 1, WHITE, BG);
+  draw_content("Uptime: ", 8, buffer);
 }
 
 void draw_model() {
@@ -60,9 +87,7 @@ void draw_model() {
     sprintf(buffer, "N0120");
   }
 
-  char storage[] = "Model: ";
-  eadk_display_draw_string(storage, char_xy(0,                 1), 1, BLUE,  BG);
-  eadk_display_draw_string(buffer,  char_xy(sizeof(storage)-1, 1), 1, WHITE, BG);
+  draw_content("Host: ", 6, buffer);
 }
 
 void draw_storage() {
@@ -84,12 +109,7 @@ void draw_storage() {
     sprintf(buffer, "SKIPPED");
   }
 
-  char storage[] = "Storage: ";
-  eadk_display_draw_string(storage, char_xy(0,                 2), 1, BLUE,  BG);
-  eadk_display_draw_string(buffer,  char_xy(sizeof(storage)-1, 2), 1, WHITE, BG);
- 
-  // 0 is unknown, 1 is N0110/N0115, 2 is N0120
-  uint8_t model = extapp_calculatorModel();
+  draw_content("Disk: ", 6, buffer);
 }
 
 void draw_brightness() {
@@ -97,25 +117,83 @@ void draw_brightness() {
   char buffer[BUFFER];
   sprintf(buffer, "%" PRIu32 "%%", brightness);
 
-  char bright[] = "Brightness: ";
-  eadk_display_draw_string(bright, char_xy(0,                3), 1, BLUE,  BG);
-  eadk_display_draw_string(buffer, char_xy(sizeof(bright)-1, 3), 1, WHITE, BG);
+  draw_content("Brightness: ", 12, buffer);
+}
+
+uint8_t get_battery_level() {
+#if PLATFORM_DEVICE
+  SVC_RETURNING_SINGLE_REGISTER(SVC_BATTERY_LEVEL, uint8_t, "svc %[immediate] ; mov %[returnValue], r0")
+#endif
+#if !PLATFORM_DEVICE
+  return eadk_battery_level();
+#endif
+}
+
+_Bool is_charging() {
+#if PLATFORM_DEVICE
+  SVC_RETURNING_SINGLE_REGISTER(SVC_BATTERY_IS_CHARGING, _Bool, "svc %[immediate] ; mov %[returnValue], r0")
+#endif
+#if !PLATFORM_DEVICE
+  return eadk_battery_is_charging();
+#endif
 }
 
 void draw_battery() {
   // https://github.com/Naereen/A-JavaScript-interpreter-for-the-NumWorks-calculator/blob/main/src/javascript/espruino_embedded.c
-  uint8_t battery;
-  __asm__ volatile("svc %[immediate] ; mov %[battery], r0" : [battery] "=r"(battery) : [immediate] "I"(4) : "r0", "r1", "r2", "r3"); // seems to work
-
+  uint8_t battery = get_battery_level();
   // float voltage;
   // __asm__ volatile("svc %[immediate] ; mov %[voltage], r0" : [voltage] "=r"(voltage) : [immediate] "I"(5) : "r0", "r1", "r2", "r3");
+  _Bool charging = is_charging();
 
   char buffer[BUFFER];
-  sprintf(buffer, "%" PRIu8 "%%", battery * 20);
+  char charge[BUFFER];
 
-  char batt[] = "Battery: ";
-  eadk_display_draw_string(batt,   char_xy(0,              4), 1, BLUE,  BG);
-  eadk_display_draw_string(buffer, char_xy(sizeof(batt)-1, 4), 1, WHITE, BG);
+  if(battery == 5) {
+    sprintf(charge, "Full");
+  } else if(charging) {
+    sprintf(charge, "Charging");
+  } else {
+    sprintf(charge, "Discharging");
+  }
+
+  sprintf(buffer, "%" PRIu8 "%% [%s]", battery * 20, charge);
+
+  draw_content("Battery: ", 9, buffer);
+}
+
+void draw_os() {
+  char buffer[BUFFER];
+  char os[BUFFER];
+  char arch[BUFFER];
+  
+  if(extapp_calculatorModel() == 2) {
+    sprintf(buffer, "Epsilon aarch32 ARMv7");
+  } else if (extapp_calculatorModel() == 1) {
+    sprintf(buffer, "unknown");
+  } else {
+    sprintf(os, "unknown");
+#ifdef __APPLE__
+    sprintf(os, "MacOS");
+#endif
+#ifdef _WIN32
+    sprintf(os, "Windows");
+#endif
+#ifdef __linux__
+    sprintf(os, "Linux");
+#endif
+
+    sprintf(arch, "unknown");
+#ifdef __x86_64__
+    sprintf(arch, "x86_64");
+#endif
+#ifdef __aarch64__
+    sprintf(arch, "aarch64");
+#endif
+
+    sprintf(buffer, "%s %s", os, arch);
+  }
+  
+  draw_content("OS: ", 4, buffer);
 }
 
 /*
@@ -128,22 +206,29 @@ RAM: 256KB
 */
 
 void draw_screen() {
+  line = 0;
   eadk_display_push_rect_uniform((eadk_rect_t){0, 0, WIDTH, HEIGHT}, BG);
-  draw_uptime();
+  draw_os();
   draw_model();
-  draw_storage();
+  draw_uptime();
+  // display
   draw_brightness();
+  // mcu, cpu, etc
+  draw_storage();
   draw_battery();
 }
 
 int main(int argc, char *argv[]) {
   eadk_display_wait_for_vblank(); // no tearing on 1st frame
-  //frame_index = 0;
-
-  // draw till next frame
   draw_screen();
-
   while(1) {
+    eadk_display_wait_for_vblank(); // no tearing
+    line = 2;
+    clear_line();
+    draw_uptime();
+    line = 5;
+    clear_line();
+    draw_battery();
     if (eadk_keyboard_key_down(eadk_keyboard_scan(), eadk_key_back)) {
       return 1;
     }

@@ -1,11 +1,11 @@
 #pragma once
 
 #define SVC_RETURNING_VOID(code) \
-  asm volatile("svc %[immediate]" : : [immediate] "I"(code));
+  __asm__ volatile("svc %[immediate]" : : [immediate] "I"(code));
 
 #define SVC_RETURNING_SINGLE_REGISTER(code, returnType, instruction) \
   returnType returnValue;                                            \
-  asm volatile(instruction                                           \
+  __asm__ volatile(instruction                                           \
                : [returnValue] "=r"(returnValue)                     \
                : [immediate] "I"(code)                               \
                : "r0", "r1", "r2", "r3");                            \
@@ -22,7 +22,7 @@
 #define SVC_RETURNING_MULTIPLE_REGISTERS(code, returnType, instruction)   \
   returnType returnValue = 0;                                             \
   returnType* address = &returnValue;                                     \
-  asm volatile(instruction                                                \
+  __asm__ volatile(instruction                                                \
                : "=g"(address)                                            \
                : [immediate] "I"(code), [returnValueAddress] "r"(address) \
                : "r0", "r1", "r2", "r3");                                 \
