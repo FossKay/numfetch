@@ -17,6 +17,7 @@
 #define WHITE 0xd6ba
 
 size_t line;
+uint8_t model;
 
 const char eadk_app_name[]
 #if PLATFORM_DEVICE
@@ -77,7 +78,6 @@ void draw_uptime() {
 
 void draw_model() {
   // 0 is unknown, 1 is N0110/N0115, 2 is N0120
-  uint8_t model = extapp_calculatorModel();
   char buffer[BUFFER];
   if(model==0) {
     sprintf(buffer, "simulator");
@@ -93,7 +93,7 @@ void draw_model() {
 void draw_storage() {
   char buffer[BUFFER];
 
-  if(extapp_calculatorModel()) {
+  if(model) {
     // actually disabled my calculator's screen and activated exam mode?!
     // the compiler warns you about so many things when compiling storage.c
     // and it's actually randomly broken sometimes
@@ -106,7 +106,7 @@ void draw_storage() {
     sprintf(buffer, "%" PRIu32 ".%" PRIu32 "KB / %" PRIu32 ".%" PRIu32 "KB (%" PRIu32 "%%)",
         used/1000, (used/100)%10, storage_size/1000, (storage_size/100)%10, percentage);
   } else {
-    sprintf(buffer, "SKIPPED");
+    sprintf(buffer, "unknown");
   }
 
   draw_content("Disk: ", 6, buffer);
@@ -166,10 +166,8 @@ void draw_os() {
   char os[BUFFER];
   char arch[BUFFER];
   
-  if(extapp_calculatorModel() == 2) {
+  if(model) {
     sprintf(buffer, "Epsilon aarch32 ARMv7");
-  } else if (extapp_calculatorModel() == 1) {
-    sprintf(buffer, "unknown");
   } else {
     sprintf(os, "unknown");
 #ifdef __APPLE__
@@ -196,13 +194,34 @@ void draw_os() {
   draw_content("OS: ", 4, buffer);
 }
 
+void draw_info() {
+  if(model) {
+    // TODO: get the actual N0110/N0115 specs
+    draw_content("MCU: ", 5, "STM32F730");
+    draw_content("CPU: ", 5, "ARM Cortex M7 @ 216 MHz");
+    draw_content("Memory: ", 8, "256KB");
+  } else {
+    draw_content("MCU: ", 5, "uknnown");
+    draw_content("CPU: ", 5, "unknown");
+    draw_content("Memory: ", 8, "unknown");
+  }
+}
+
+void draw_display() {
+  if(model) {
+    draw_content("Display: ", 9, "320x240 in 2.8\", 40Hz");
+  } else {
+    draw_content("Display: ", 9, "320x240");
+  }
+}
+
 /*
 Specs (N0120):
-OS: Epsilon (ARMv7)
+OS: Epsilon aarch32 ARMv7
 MCU: STM32F730 (https://www.numworks.com/engineering/hardware/electrical/schematics/)
 CPU: ARM Cortex M7 @ 216 MHz (https://www.numworks.com/engineering/specs/)
-Screen: 320x240 @ 40Hz
-RAM: 256KB
+Display: 320x240 in 2.8", 40Hz
+Memory: 256KB
 */
 
 void draw_screen() {
@@ -211,14 +230,15 @@ void draw_screen() {
   draw_os();
   draw_model();
   draw_uptime();
-  // display
+  draw_display();
   draw_brightness();
-  // mcu, cpu, etc
+  draw_info();
   draw_storage();
   draw_battery();
 }
 
 int main(int argc, char *argv[]) {
+  model = extapp_calculatorModel();
   eadk_display_wait_for_vblank(); // no tearing on 1st frame
   draw_screen();
   while(1) {
@@ -226,7 +246,7 @@ int main(int argc, char *argv[]) {
     line = 2;
     clear_line();
     draw_uptime();
-    line = 5;
+    line = 9;
     clear_line();
     draw_battery();
     if (eadk_keyboard_key_down(eadk_keyboard_scan(), eadk_key_back)) {
