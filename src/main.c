@@ -238,7 +238,7 @@ void draw_screen() {
 }
 
 int main(int argc, char *argv[]) {
-  model = extapp_calculatorModel();
+  model = extapp_calculator_model();
   eadk_display_wait_for_vblank(); // no tearing on 1st frame
   draw_screen();
   while(1) {
